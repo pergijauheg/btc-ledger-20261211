@@ -1,7 +1,6 @@
-[![make.fun bounty](https://img.shields.io/badge/make.fun-bounty-ff8c2b)](https://make.fun/bounty/u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4)
-[![Prize $50 USDC](https://img.shields.io/badge/prize-%2450%20USDC-2fd6a3)](https://make.fun/bounty/u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4)
-[![Trading bot](https://img.shields.io/badge/bot-trend--following-4c8dff)](https://make.fun/bounty/u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4)
-[![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![make.fun · u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4](https://make.fun/badge/u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4.svg)](https://make.fun/bounty/u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4?utm_source=github&utm_medium=readme&utm_campaign=u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4)
+[![rank](https://make.fun/badge/u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4/pergijauheg/btc-ledger-20261211/rank.svg)](https://make.fun/bounty/u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4)
+[![reward](https://make.fun/badge/u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4/pergijauheg/btc-ledger-20261211/reward.svg)](https://make.fun/bounty/u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4?utm_source=github&utm_medium=readme&utm_campaign=u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4)
 
 # BTC Ledger bot
 
@@ -18,8 +17,8 @@ candles, and is scored on `final BTC × (1 − worst drawdown)`. See
   EMA(24), the 6-candle return exceeds +0.8%, **and** at least 2 of the 3
   assets show that momentum at once (market confirmation — this keeps it out
   of sideways chop).
-- **Exit:** sell 100% when EMA(8) crosses below EMA(24), or on a 3.5%
-  trailing stop from the position's peak.
+- **Exit:** sell 100% when EMA(8) crosses below EMA(24), or on an adaptive
+  trailing stop from the position's peak (see STRATEGY.md).
 - **Discipline:** at most 3 positions of 30% each, no scalping (0.3% fee per
   trade), fully deterministic — no randomness, no clock, no network.
 
@@ -44,3 +43,5 @@ writes one decision line per candle on stdout
 (`{"action":"hold"}` / `{"action":"buy","pct":30}` /
 `{"action":"sell","pct":100}`), then exits at end of input. Node 22, no
 dependencies.
+
+Built as an entry for [make.fun](https://make.fun/r/trj087ms).

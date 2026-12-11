@@ -3,10 +3,13 @@
 // Strategy (see STRATEGY.md): per asset, EMA(8) vs EMA(24) on the BTC-quoted
 // close, a 6-candle momentum filter, and a market-wide confirmation (at least
 // two of ETH/SOL/RAY must show the same 6-candle momentum) before buying 30%
-// of total holdings. Exits are an EMA cross down or a 3.5% trailing stop from
-// the position's peak close. No trades at all in sideways markets: on the
-// practice window it makes zero trades on the flat first two days and only
-// three buys on the trending third day.
+// of total holdings. Exits are an EMA cross down or an adaptive trailing stop
+// from the position's peak close: the stop distance is max(3.5%, 1.5 x ATR(14)
+// of close-to-close moves), so in a volatile rise normal noise cannot shake
+// the bot out, while in calm markets the tested 3.5% floor still applies. No
+// trades at all in sideways markets: on the practice window it makes zero
+// trades on the flat first two days and only three buys on the trending third
+// day.
 //
 // The protocol (agent-fun/btc-ledger/v1), one JSON object per line each way:
 //   - In: {"asset":"ETH","t":<close ms>,"open":"…","high":"…","low":"…","close":"…","volume":"0"}
@@ -41,7 +44,9 @@ const MOM_WINDOW = 6; // candles for the momentum return
 const MOM_THRESHOLD = 0.008; // 6-candle return must exceed +0.8%
 const MARKET_MIN = 2; // assets (of 3) that must show the momentum at once
 const OVEREXTENDED = 0.03; // skip entry after a >3% rise in 3 candles
-const TRAIL = 0.035; // trailing stop: sell 3.5% below the position's peak
+const TRAIL = 0.035; // trailing-stop floor: sell 3.5% below the position's peak
+const ATR_PERIOD = 14; // candles for the close-to-close volatility (ATR)
+const TRAIL_ATR_MULT = 1.5; // adaptive stop = max(TRAIL, 1.5 x ATR(14))
 const BUY_PCT = 30;
 const SELL_PCT = 100;
 const COOLDOWN = 2; // lines to wait after a sell before re-entering
@@ -49,11 +54,12 @@ const LAST_ENTRY_STEP = 285; // no new entries in the final steps (never fill)
 
 const HOLD = { action: 'hold' } as const;
 
-/** One asset's view: EMAs, close history, position, pending order, cooldown. */
+/** One asset's view: EMAs, close history, per-candle |returns| (for ATR), position, pending order, cooldown. */
 interface AssetView {
   emaFast: number | null;
   emaSlow: number | null;
   closes: number[];
+  absRets: number[];
   held: boolean;
   pending: { side: 'buy' | 'sell'; t: number } | null;
   peak: number;
@@ -68,7 +74,7 @@ const momentum = new Map<string, number[]>();
 function viewOf(asset: string): AssetView {
   let v = views.get(asset);
   if (v === undefined) {
-    v = { emaFast: null, emaSlow: null, closes: [], held: false, pending: null, peak: 0, cool: 0 };
+    v = { emaFast: null, emaSlow: null, closes: [], absRets: [], held: false, pending: null, peak: 0, cool: 0 };
     views.set(asset, v);
   }
   return v;
@@ -135,6 +141,8 @@ function decide(line: string, step: number): object {
 
   // Update indicators with this close.
   v.closes.push(closePx);
+  const prevClose = v.closes.length >= 2 ? v.closes[v.closes.length - 2] : 0;
+  if (prevClose > 0) v.absRets.push(Math.abs(closePx / prevClose - 1));
   const alphaFast = 2 / (FAST_PERIOD + 1);
   const alphaSlow = 2 / (SLOW_PERIOD + 1);
   v.emaFast = v.emaFast === null ? closePx : closePx * alphaFast + v.emaFast * (1 - alphaFast);
@@ -155,8 +163,15 @@ function decide(line: string, step: number): object {
 
   if (v.held) {
     if (closePx > v.peak) v.peak = closePx;
-    // Exit: trend reversed (fast EMA under slow) or trailing stop hit.
-    if (v.emaFast < v.emaSlow || closePx < v.peak * (1 - TRAIL)) {
+    // Exit: trend reversed (fast EMA under slow) or adaptive trailing stop
+    // hit. The stop widens with recent volatility so a volatile rise is not
+    // shaken out by normal noise; it never goes below the 3.5% floor.
+    const atrN = Math.min(v.absRets.length, ATR_PERIOD);
+    let atr = 0;
+    for (let i = v.absRets.length - atrN; i < v.absRets.length; i++) atr += v.absRets[i];
+    atr = atrN > 0 ? atr / atrN : 0;
+    const trail = Math.max(TRAIL, TRAIL_ATR_MULT * atr);
+    if (v.emaFast < v.emaSlow || closePx < v.peak * (1 - trail)) {
       v.pending = { side: 'sell', t: ts };
       v.cool = COOLDOWN;
       return { action: 'sell', pct: SELL_PCT };

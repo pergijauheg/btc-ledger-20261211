@@ -54,8 +54,20 @@ can never reject a buy.
 **Exit — sell 100% of the position — when EITHER fires:**
 
 1. Trend reversed: EMA(8) falls below EMA(24).
-2. Trailing stop: the close falls 3.5% below the position's peak close
-   (peak starts at the fill open and tracks closes while held).
+2. Adaptive trailing stop: the close falls below the position's peak close
+   by `max(3.5%, 1.5 × ATR(14))`, where ATR(14) is the mean absolute
+   close-to-close move over the last 14 candles of that asset. The 3.5%
+   floor is the value tested in the first version; the adaptive part only
+   ever widens the stop, never tightens it. Reason: the deepest pullback on
+   the practice window (RAY −3.41%) sits just 0.09pp inside a fixed 3.5%
+   stop, so in a more volatile final window ordinary noise would shake the
+   bot out of a live trend at the fixed distance. Widening the stop in
+   proportion to realised volatility keeps the bot in the trend while the
+   floor still caps the loss. On the practice window the adaptive stop never
+   binds — the action log is byte-identical to the fixed-stop version
+   (score 1.0502, same 3 trades) — and shifting its multiplier ±20%
+   (1.2 / 1.8) leaves the score unchanged, so it adds final-window
+   robustness without touching the tested practice behaviour.
 
 After a sell the asset waits 2 lines before it may re-enter, to avoid
 whipsawing straight back into the same move.
@@ -100,6 +112,7 @@ choice for an unseen final window: no single asset is bet on.
 | Slow EMA 24 → 19 / 29 | 1.0502 / 1.0502 | 1.0692 / 1.0692 | 3 / 3 |
 | Momentum 0.8% → 0.64% / 0.96% | 1.0382 / 1.0502 | 1.0570 / 1.0692 | 9 / 3 |
 | Trailing stop 3.5% → 2.8% / 4.2% | 1.0472 / 1.0502 | 1.0661 / 1.0692 | 5 / 3 |
+| Adaptive-trail multiplier 1.5 → 1.2 / 1.8 | 1.0502 / 1.0502 | 1.0692 / 1.0692 | 3 / 3 |
 
 No single-parameter shift collapses the score (worst 1.0382, still above
 1.03); the plateau around the shipped values is broad, not a single magic
@@ -112,8 +125,10 @@ choppy-day whipsaws in (9 trades, score 1.0382), which is why 0.8% was kept.
   nothing and scores near 1.0000 — the same as holding, but still eligible
   (it only needs one filled trade, and any confirmed move gives it one).
 - If the move is a single sharp jump with no follow-through, the momentum
-  filter may buy the top; the 3.5% trailing stop caps that loss at about
-  3.5% of the position (about 3% of holdings at full size).
+  filter may buy the top; the adaptive trailing stop caps that loss at
+  about 3.5% of the position in calm markets (more in a volatile market,
+  where the stop widens with ATR — accepted, since a volatile top is
+  harder to distinguish from noise).
 - If the move starts in only one asset while the others lag, the
   market-confirmation rule delays entry by a few candles; that is accepted
   deliberately — one-asset spikes in the practice data were noise far more
